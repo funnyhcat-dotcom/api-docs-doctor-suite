@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { auditFiles, auditText, availableTypes, detectType, formatMarkdownReport, formatTextReport, parseArgs } from '../src/index.js';
+const launch=readFileSync(new URL('../examples/api-launch.md',import.meta.url),'utf8');
+const refund=readFileSync(new URL('../examples/billing-refund.md',import.meta.url),'utf8');
+const bad=readFileSync(new URL('../examples/bad.md',import.meta.url),'utf8');
+test('detects launch docs and scores highly',()=>{assert.equal(detectType(launch),'launch');const r=auditText(launch,{minScore:85});assert.equal(r.passed,true);assert.ok(r.score>=85)});
+test('forced refund type scores refund docs highly',()=>{const r=auditText(refund,{type:'refund',minScore:85});assert.equal(r.passed,true);assert.ok(r.score>=85)});
+test('bad docs fail with warnings and recommendations',()=>{const r=auditText(bad,{minScore:85});assert.equal(r.passed,false);assert.ok(r.recommendations.length>=3);assert.ok(r.warnings.some(w=>/TODO|coming soon/i.test(w)))});
+test('audits multiple files',()=>{const files={'a.md':launch,'b.md':refund};const suite=auditFiles(['a.md','b.md'],f=>files[f],{type:'auto',minScore:70});assert.equal(suite.passed,true);assert.equal(suite.results.length,2)});
+test('formats reports',()=>{const suite=auditFiles(['bad.md'],()=>bad,{minScore:85});assert.match(formatTextReport(suite),/api-docs-doctor-suite average score/);assert.match(formatMarkdownReport(suite),/### bad.md/)});
+test('parses args and types',()=>{assert.deepEqual(parseArgs(['a.md','--type','webhook','--min-score','90','--json']).files,['a.md']);assert.ok(availableTypes.includes('privacy'));assert.throws(()=>parseArgs(['--type','nope']),/Unknown --type/)});
